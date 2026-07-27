@@ -6,9 +6,10 @@ import { CustomError, BadRequestError, } from './errors.js'
 import postgres from "postgres";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { createUser, resetUsers } from "./db/queries/users.js";
+import { createUser, resetUsers, getUserByEmail } from "./db/queries/users.js";
 import { createChirpy, getChirps, getChirpById } from "./db/queries/chirpy.js"
 import { NewUser, NewChirpy } from "./db/schema.js"
+import { hashPassword, checkPasswordHash } from "./auth.js"
 const migrationClient = postgres(config.db.url, { max: 1 });
 await migrate(drizzle(migrationClient), config.db.migrationConfig);
 
@@ -20,6 +21,9 @@ app.use("/admin/metrics", handleHomePageCount)
 app.post("/admin/reset", handleResetCount)
 // app.post("/api/validate_chirp", express.json(), handleValidateChirp)
 app.post("/api/users", express.json(), handleCreateUser)
+app.post("/api/login", express.json(), handleLogin)
+
+
 app.post("/api/chirps", express.json(), handleCreateChirpy)
 app.get("/api/chirps", handleAllChrips)
 app.get("/api/chirps/:chirpId", handleGetChirp);
@@ -101,15 +105,17 @@ function CleanChirp(data: string) {
 
 async function handleCreateUser(req: Request, res: Response) {
     try {
-        const email = req.body.email;
-
+        const data = req.body;
+        const email = data.email;
+        const password = data.password;
         if (!email) {
             return res.status(400).json({
                 error: "Email is required",
             });
         }
+        const hashedPassword = await hashPassword(password)
 
-        const user: NewUser = { email };
+        const user: NewUser = { email: email, hashed_password: hashedPassword };
 
         const result = await createUser(user);
 
@@ -120,6 +126,22 @@ async function handleCreateUser(req: Request, res: Response) {
             error: "Internal Server Error",
         });
     }
+}
+
+async function handleLogin(req: Request, res: Response) {
+    const data = req.body;
+    const email = data.email;
+    const password = data.password;
+    const user = await getUserByEmail(email);
+    const is_password = await checkPasswordHash(password, user.hashed_password);
+    if (is_password) {
+        return res.status(200).json(user);
+    }
+
+    return res.status(401).json({
+        error: "Unauthorized"
+    });
+
 }
 function middlewareLogging(
     req: Request,

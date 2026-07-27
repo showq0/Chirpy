@@ -15,6 +15,13 @@
       "when": 1785105856751,
       "tag": "0001_confused_tusk",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785110702004,
+      "tag": "0002_curved_mentallo",
+      "breakpoints": true
     }
   ]
 }
