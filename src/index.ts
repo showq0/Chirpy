@@ -9,7 +9,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { createUser, resetUsers, getUserByEmail } from "./db/queries/users.js";
 import { createChirpy, getChirps, getChirpById } from "./db/queries/chirpy.js"
 import { NewUser, NewChirpy } from "./db/schema.js"
-import { hashPassword, checkPasswordHash } from "./auth.js"
+import { hashPassword, checkPasswordHash, makeJWT, validateJWT, getBearerToken } from "./auth.js"
 const migrationClient = postgres(config.db.url, { max: 1 });
 await migrate(drizzle(migrationClient), config.db.migrationConfig);
 
@@ -61,7 +61,8 @@ async function handleResetCount(req: Request, res: Response) {
 async function handleCreateChirpy(req: Request, res: Response) {
     res.header("Content-Type", "application/json");
     const data = req.body;
-    const userId = data.userId;
+    const token = getBearerToken(req);
+    const userId = validateJWT(token, config.jwtSecret)
     const body = data.body;
     const cleanChrip = CleanChirp(body);
     const chirpy: NewChirpy = { body: cleanChrip, userId: userId };
@@ -135,7 +136,16 @@ async function handleLogin(req: Request, res: Response) {
     const user = await getUserByEmail(email);
     const is_password = await checkPasswordHash(password, user.hashed_password);
     if (is_password) {
-        return res.status(200).json(user);
+        const exp = Math.min(
+            data.expiresInSeconds || 3600,
+            3600
+        );
+        const token = makeJWT(user.id, exp, config.jwtSecret)
+        console.log("Token:", token);
+        return res.status(200).json({
+            user: user,
+            token: token
+        });
     }
 
     return res.status(401).json({

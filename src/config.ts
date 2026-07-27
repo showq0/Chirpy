@@ -17,8 +17,8 @@ type DBConfig = {
 type Config = {
     api: APIConfig;
     db: DBConfig;
+    jwtSecret: string;
 };
-
 
 export const config: Config = {
     api: {
@@ -31,4 +31,5 @@ export const config: Config = {
         url: process.env["DB_URL"]!,
         migrationConfig: migrationConfig,
     },
+    jwtSecret: process.env["JWT_SECRET"]!
 };
