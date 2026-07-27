@@ -1,15 +1,17 @@
 import express from "express";
 import { Request, Response, NextFunction } from "express"
 import { config } from "./config.js";
-import { CustomError, BadRequestError, } from './errors.js'
+import { CustomError, BadRequestError } from './errors.js'
 
 import postgres from "postgres";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { createUser, resetUsers, getUserByEmail } from "./db/queries/users.js";
 import { createChirpy, getChirps, getChirpById } from "./db/queries/chirpy.js"
-import { NewUser, NewChirpy } from "./db/schema.js"
-import { hashPassword, checkPasswordHash, makeJWT, validateJWT, getBearerToken } from "./auth.js"
+import { NewUser, NewChirpy, NewRefreshTokens } from "./db/schema.js"
+import { hashPassword, checkPasswordHash, makeJWT, validateJWT, getBearerToken, makeRefreshToken } from "./auth.js"
+import { createRefreshTocken, getRefreshToken, getUserFromRefreshToken, revokeRefreshToken } from "./db/queries/refreshToken.js"
+import { date } from "drizzle-orm/mysql-core";
 const migrationClient = postgres(config.db.url, { max: 1 });
 await migrate(drizzle(migrationClient), config.db.migrationConfig);
 
@@ -22,7 +24,7 @@ app.post("/admin/reset", handleResetCount)
 // app.post("/api/validate_chirp", express.json(), handleValidateChirp)
 app.post("/api/users", express.json(), handleCreateUser)
 app.post("/api/login", express.json(), handleLogin)
-
+app.post("/api/revoke", express.json(), handleRevoke)
 
 app.post("/api/chirps", express.json(), handleCreateChirpy)
 app.get("/api/chirps", handleAllChrips)
@@ -30,6 +32,8 @@ app.get("/api/chirps/:chirpId", handleGetChirp);
 
 app.use("/api/healthz", handlerReadiness);
 
+
+app.post("/api/refresh", handleRefresh)
 app.use(errorHandler);
 function handlerReadiness(req: Request, res: Response) {
     res.set("Content-Typ", "text/plain; charset=utf-8");
@@ -59,17 +63,29 @@ async function handleResetCount(req: Request, res: Response) {
 }
 
 async function handleCreateChirpy(req: Request, res: Response) {
-    res.header("Content-Type", "application/json");
-    const data = req.body;
-    const token = getBearerToken(req);
-    const userId = validateJWT(token, config.jwtSecret)
-    const body = data.body;
-    const cleanChrip = CleanChirp(body);
-    const chirpy: NewChirpy = { body: cleanChrip, userId: userId };
+    let userId: string;
+
+    try {
+        const token = getBearerToken(req);
+        userId = validateJWT(token, config.jwtSecret);
+    } catch (err) {
+        res.status(401).json({
+            error: "Unauthorized"
+        });
+        return;
+    }
+
+    const cleanChrip = CleanChirp(req.body.body);
+
+    const chirpy: NewChirpy = {
+        body: cleanChrip,
+        userId: userId
+    };
+
     const result = await createChirpy(chirpy);
+
     res.status(201).json(result);
 }
-
 async function handleAllChrips(req: Request, res: Response) {
 
     const allChrips = await getChirps();
@@ -136,15 +152,19 @@ async function handleLogin(req: Request, res: Response) {
     const user = await getUserByEmail(email);
     const is_password = await checkPasswordHash(password, user.hashed_password);
     if (is_password) {
-        const exp = Math.min(
-            data.expiresInSeconds || 3600,
-            3600
-        );
-        const token = makeJWT(user.id, exp, config.jwtSecret)
+
+        const token = makeJWT(user.id, 3600, config.jwtSecret)
         console.log("Token:", token);
+        const refreshToken = makeRefreshToken();
+        const refreshTokenObj: NewRefreshTokens = { userId: user.id, token: refreshToken, expires_at: new Date(Date.now() + 60 * 24 * 60 * 60 * 1000) }
+        createRefreshTocken(refreshTokenObj);
         return res.status(200).json({
-            user: user,
-            token: token
+            id: user.id,
+            createdAt: user.createdAt,
+            updatedAt: user.updatedAt,
+            email: user.email,
+            token: token,
+            refreshToken: refreshToken
         });
     }
 
@@ -178,6 +198,60 @@ function middlewareMetricsInc(req: Request, res: Response, next: NextFunction) {
 
     next();
 }
+
+async function handleRefresh(req: Request, res: Response) {
+    const refreshToken = getBearerToken(req);
+
+    const tokenRecord = await getRefreshToken(refreshToken);
+
+    if (!tokenRecord) {
+        res.status(401).json({
+            error: "Unauthorized"
+        });
+        return;
+    }
+
+    if (tokenRecord.revoked_at !== null) {
+        res.status(401).json({
+            error: "Unauthorized"
+        });
+        return;
+    }
+
+    if (tokenRecord.expires_at < new Date()) {
+        res.status(401).json({
+            error: "Unauthorized"
+        });
+        return;
+    }
+
+    const token = makeJWT(
+        tokenRecord.userId,
+        3600,
+        config.jwtSecret
+    );
+
+    res.status(200).json({
+        token: token
+    });
+}
+async function handleRevoke(req: Request, res: Response) {
+    let token: string;
+
+    try {
+        token = getBearerToken(req);
+    } catch (err) {
+        res.status(401).json({
+            error: "Unauthorized"
+        });
+        return;
+    }
+
+    await revokeRefreshToken(token);
+
+    res.status(204).send();
+}
+
 
 export function errorHandler(
     err: Error,

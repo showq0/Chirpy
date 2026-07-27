@@ -24,6 +24,20 @@ export const chirps = pgTable("chirps", {
         .references(() => users.id, { onDelete: "cascade" }).notNull(),
 });
 
+export const refresh_tokens = pgTable("refresh_tokens", {
+    token: text("token").primaryKey(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at")
+        .notNull()
+        .defaultNow()
+        .$onUpdate(() => new Date()),
+    userId: uuid("user_id")
+        .references(() => users.id, { onDelete: "cascade" }).notNull(),
+    expires_at: timestamp("expires_at").notNull(),
+    revoked_at: timestamp("revoked_at"),
+})
 export type NewUser = typeof users.$inferInsert;
 export type NewChirpy = typeof chirps.$inferInsert;
+export type NewRefreshTokens = typeof refresh_tokens.$inferInsert;
+
 
