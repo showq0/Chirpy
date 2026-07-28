@@ -19,7 +19,16 @@ export async function getChirps() {
     const allChirps = await db.select().from(chirps).orderBy(chirps.createdAt);
     return allChirps;
 }
-export async function getChirpById(id: string) {
+export async function getChirpyById(id: string) {
     const [chirpy] = await db.select().from(chirps).where(eq(chirps.id, id)).limit(1);
     return chirpy
+}
+
+export async function deleteChirpyById(chirpyId: string) {
+
+    const result = db.delete(chirps).where(eq(chirps.id, chirpyId)).returning();
+
+
+    return result
+
 }

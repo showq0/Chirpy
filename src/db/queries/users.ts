@@ -20,3 +20,10 @@ export async function getUserByEmail(email: string) {
     const [user] = await db.select().from(users).where(eq(users.email, email));
     return user
 }
+
+export async function updateUser(user: NewUser, user_id: string) {
+    await db.update(users).set(user).where(eq(users.id, user_id));
+
+    const [result] = await db.select().from(users);
+    return result
+}

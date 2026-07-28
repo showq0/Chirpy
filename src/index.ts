@@ -6,8 +6,8 @@ import { CustomError, BadRequestError } from './errors.js'
 import postgres from "postgres";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { createUser, resetUsers, getUserByEmail } from "./db/queries/users.js";
-import { createChirpy, getChirps, getChirpById } from "./db/queries/chirpy.js"
+import { createUser, resetUsers, getUserByEmail, updateUser } from "./db/queries/users.js";
+import { createChirpy, getChirps, getChirpyById, deleteChirpyById } from "./db/queries/chirpy.js"
 import { NewUser, NewChirpy, NewRefreshTokens } from "./db/schema.js"
 import { hashPassword, checkPasswordHash, makeJWT, validateJWT, getBearerToken, makeRefreshToken } from "./auth.js"
 import { createRefreshTocken, getRefreshToken, getUserFromRefreshToken, revokeRefreshToken } from "./db/queries/refreshToken.js"
@@ -34,6 +34,9 @@ app.use("/api/healthz", handlerReadiness);
 
 
 app.post("/api/refresh", handleRefresh)
+app.put("/api/users", express.json(), handleUpdateUser)
+app.delete("/api/chirps/:chirpId", handleDeleteChirpy)
+
 app.use(errorHandler);
 function handlerReadiness(req: Request, res: Response) {
     res.set("Content-Typ", "text/plain; charset=utf-8");
@@ -95,7 +98,7 @@ async function handleAllChrips(req: Request, res: Response) {
 async function handleGetChirp(req: Request, res: Response) {
     let chirpId = req.params.chirpId
     chirpId = String(chirpId)
-    const chirp = await getChirpById(chirpId);
+    const chirp = await getChirpyById(chirpId);
 
     if (!chirp) {
         res.status(404).json({
@@ -252,6 +255,63 @@ async function handleRevoke(req: Request, res: Response) {
     res.status(204).send();
 }
 
+async function handleUpdateUser(req: Request, res: Response) {
+    let userId: string;
+
+    try {
+        const token = getBearerToken(req);
+        userId = validateJWT(token, config.jwtSecret);
+
+        const hashedPassword = await hashPassword(req.body.password);
+
+        const user: NewUser = {
+            email: req.body.email,
+            hashed_password: hashedPassword
+        };
+
+        await updateUser(user, userId);
+        const result = await getUserByEmail(req.body.email);
+
+        return res.status(200).json(result);
+
+    } catch (err) {
+        return res.status(401).json({
+            error: "Unauthorized"
+        });
+    }
+}
+async function handleDeleteChirpy(req: Request, res: Response) {
+    let userId: string;
+
+    try {
+        const token = getBearerToken(req);
+        userId = validateJWT(token, config.jwtSecret);
+    } catch (err) {
+        return res.status(401).json({
+            error: "Unauthorized"
+        });
+    }
+
+    const chirpyId = String(req.params.chirpId);
+
+    const chirp = await getChirpyById(chirpyId);
+
+    if (!chirp) {
+        return res.status(404).json({
+            error: "Chirp not found"
+        });
+    }
+
+    if (chirp.userId !== userId) {
+        return res.status(403).json({
+            error: "Forbidden"
+        });
+    }
+
+    await deleteChirpyById(chirpyId);
+
+    return res.status(204).send();
+}
 
 export function errorHandler(
     err: Error,
