@@ -6,7 +6,7 @@ import { CustomError, BadRequestError } from './errors.js'
 import postgres from "postgres";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { drizzle } from "drizzle-orm/postgres-js";
-import { createUser, resetUsers, getUserByEmail, updateUser } from "./db/queries/users.js";
+import { createUser, resetUsers, getUserByEmail, updateUser, upgradeUserToChirpyRedUser } from "./db/queries/users.js";
 import { createChirpy, getChirps, getChirpyById, deleteChirpyById } from "./db/queries/chirpy.js"
 import { NewUser, NewChirpy, NewRefreshTokens } from "./db/schema.js"
 import { hashPassword, checkPasswordHash, makeJWT, validateJWT, getBearerToken, makeRefreshToken } from "./auth.js"
@@ -36,6 +36,8 @@ app.use("/api/healthz", handlerReadiness);
 app.post("/api/refresh", handleRefresh)
 app.put("/api/users", express.json(), handleUpdateUser)
 app.delete("/api/chirps/:chirpId", handleDeleteChirpy)
+app.post("/api/polka/webhooks", express.json(), handleWebhook)
+
 
 app.use(errorHandler);
 function handlerReadiness(req: Request, res: Response) {
@@ -138,7 +140,6 @@ async function handleCreateUser(req: Request, res: Response) {
         const user: NewUser = { email: email, hashed_password: hashedPassword };
 
         const result = await createUser(user);
-
         return res.status(201).json(result);
     } catch (err) {
         console.error(err);
@@ -153,6 +154,8 @@ async function handleLogin(req: Request, res: Response) {
     const email = data.email;
     const password = data.password;
     const user = await getUserByEmail(email);
+    console.log(user.hashed_password)
+
     const is_password = await checkPasswordHash(password, user.hashed_password);
     if (is_password) {
 
@@ -166,6 +169,7 @@ async function handleLogin(req: Request, res: Response) {
             createdAt: user.createdAt,
             updatedAt: user.updatedAt,
             email: user.email,
+            isChirpyRed: user.isChirpyRed,
             token: token,
             refreshToken: refreshToken
         });
@@ -313,6 +317,26 @@ async function handleDeleteChirpy(req: Request, res: Response) {
     return res.status(204).send();
 }
 
+async function handleWebhook(req: Request, res: Response) {
+    //     {
+    //   "event": "user.upgraded",
+    //   "data": {
+    //     "userId": "3311741c-680c-4546-99f3-fc9efac2036c"
+    //   }
+    const event = req.body.event
+    if (event != "user.upgraded") {
+        res.status(204);
+    }
+    const userId = req.body.data.userId
+    try {
+        upgradeUserToChirpyRedUser(userId);
+    } catch {
+        return res.status(404)
+    }
+    return res.status(204).json({})
+
+
+}
 export function errorHandler(
     err: Error,
     req: Request,

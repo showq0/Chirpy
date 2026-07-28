@@ -27,3 +27,9 @@ export async function updateUser(user: NewUser, user_id: string) {
     const [result] = await db.select().from(users);
     return result
 }
+export async function upgradeUserToChirpyRedUser(userId: string) {
+    const result = await db.update(users).set({ isChirpyRed: true }).where(eq(users.id, userId)).returning();
+    return result;
+
+}
+

@@ -25,7 +25,8 @@ export async function getUserFromRefreshToken(token: string) {
         id: users.id,
         email: users.email,
         createdAt: users.createdAt,
-        updatedAt: users.updatedAt
+        updatedAt: users.updatedAt,
+        isChirpyRed: users.isChirpyRed
 
     }).from(users).innerJoin(refresh_tokens, eq(users.id, refresh_tokens.userId)).where(eq(refresh_tokens.token, token)).limit(1);
     return result
