@@ -1,6 +1,6 @@
 import { db } from "../index.js";
 import { NewChirpy, chirps } from "../schema.js";
-import { eq } from "drizzle-orm";
+import { eq, desc, asc } from "drizzle-orm";
 
 export async function createChirpy(chirpy: NewChirpy) {
     const [result] = await db
@@ -30,5 +30,20 @@ export async function deleteChirpyById(chirpyId: string) {
 
 
     return result
+}
+export async function getChirpsByAuther(id?: string, sort?: string) {
 
+    let result;
+    const order = sort === "desc"
+        ? desc(chirps.createdAt)
+        : asc(chirps.createdAt);
+
+    if (id == undefined) {
+        result = await db.select().from(chirps).orderBy(order);
+    }
+    else {
+        result = await db.select().from(chirps).where(eq(chirps.userId, id)).orderBy(order);
+
+    }
+    return result
 }

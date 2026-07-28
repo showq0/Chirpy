@@ -7,7 +7,7 @@ import postgres from "postgres";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import { drizzle } from "drizzle-orm/postgres-js";
 import { createUser, resetUsers, getUserByEmail, updateUser, upgradeUserToChirpyRedUser } from "./db/queries/users.js";
-import { createChirpy, getChirps, getChirpyById, deleteChirpyById } from "./db/queries/chirpy.js"
+import { createChirpy, getChirps, getChirpyById, deleteChirpyById, getChirpsByAuther } from "./db/queries/chirpy.js"
 import { NewUser, NewChirpy, NewRefreshTokens } from "./db/schema.js"
 import { hashPassword, checkPasswordHash, makeJWT, validateJWT, getBearerToken, makeRefreshToken, getAPIKey } from "./auth.js"
 import { createRefreshTocken, getRefreshToken, getUserFromRefreshToken, revokeRefreshToken } from "./db/queries/refreshToken.js"
@@ -29,6 +29,8 @@ app.post("/api/revoke", express.json(), handleRevoke)
 app.post("/api/chirps", express.json(), handleCreateChirpy)
 app.get("/api/chirps", handleAllChrips)
 app.get("/api/chirps/:chirpId", handleGetChirp);
+
+
 
 app.use("/api/healthz", handlerReadiness);
 
@@ -92,9 +94,12 @@ async function handleCreateChirpy(req: Request, res: Response) {
     res.status(201).json(result);
 }
 async function handleAllChrips(req: Request, res: Response) {
+    const autherId = req.query.authorId as string | undefined;
+    const sort = req.query.sort as string | undefined;
+    let Chrips;
 
-    const allChrips = await getChirps();
-    res.send(allChrips);
+    Chrips = await getChirpsByAuther(autherId, sort)
+    res.status(200).send(Chrips);
 }
 
 async function handleGetChirp(req: Request, res: Response) {
