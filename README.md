@@ -62,3 +62,9 @@ npm run dev
 ```
 The API will run on:
 http://localhost:8080
+
+## API Documentation
+
+The complete API reference, including available endpoints, HTTP methods, request/response formats, authentication requirements, and examples can be found here:
+
+[API Documentation](docs/API.md)
