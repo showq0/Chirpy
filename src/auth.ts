@@ -50,7 +50,6 @@ export function validateJWT(tokenString: string, secret: string): string {
 export function getBearerToken(req: Request): string {
     const authHeader = req.get("Authorization");
     //authHeader:  Bearer <token>
-    console.log("authHeader: ", req)
     if (!authHeader) {
         throw new Error("Authorization header missing");
     }
@@ -67,4 +66,20 @@ export function getBearerToken(req: Request): string {
 
 export function makeRefreshToken() {
     return randomBytes(256).toString("hex");
+}
+
+export function getAPIKey(req: Request): string {
+    const authHeader = req.get("Authorization");
+
+    if (!authHeader) {
+        throw new Error("Authorization header missing");
+    }
+
+    const [scheme, apiKey] = authHeader.split(" ");
+
+    if (scheme !== "ApiKey" || !apiKey) {
+        throw new Error("Invalid authorization header");
+    }
+
+    return apiKey;
 }

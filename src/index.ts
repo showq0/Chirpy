@@ -9,7 +9,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import { createUser, resetUsers, getUserByEmail, updateUser, upgradeUserToChirpyRedUser } from "./db/queries/users.js";
 import { createChirpy, getChirps, getChirpyById, deleteChirpyById } from "./db/queries/chirpy.js"
 import { NewUser, NewChirpy, NewRefreshTokens } from "./db/schema.js"
-import { hashPassword, checkPasswordHash, makeJWT, validateJWT, getBearerToken, makeRefreshToken } from "./auth.js"
+import { hashPassword, checkPasswordHash, makeJWT, validateJWT, getBearerToken, makeRefreshToken, getAPIKey } from "./auth.js"
 import { createRefreshTocken, getRefreshToken, getUserFromRefreshToken, revokeRefreshToken } from "./db/queries/refreshToken.js"
 import { date } from "drizzle-orm/mysql-core";
 const migrationClient = postgres(config.db.url, { max: 1 });
@@ -323,19 +323,30 @@ async function handleWebhook(req: Request, res: Response) {
     //   "data": {
     //     "userId": "3311741c-680c-4546-99f3-fc9efac2036c"
     //   }
-    const event = req.body.event
-    if (event != "user.upgraded") {
-        res.status(204);
-    }
-    const userId = req.body.data.userId
+    let apiKey: string;
     try {
-        upgradeUserToChirpyRedUser(userId);
-    } catch {
-        return res.status(404)
+        apiKey = getAPIKey(req);
+    } catch (err) {
+        console.error(err);
+        return res.sendStatus(401);
     }
-    return res.status(204).json({})
+    if (config.polkaKey !== apiKey) {
+        return res.sendStatus(401);
+    }
+    const event = req.body.event
+    if (event !== "user.upgraded") {
+        return res.sendStatus(204);
+    }
 
+    try {
+        const userId = req.body.data.userId;
 
+        await upgradeUserToChirpyRedUser(userId);
+
+        return res.sendStatus(204);
+    } catch {
+        return res.sendStatus(404);
+    }
 }
 export function errorHandler(
     err: Error,

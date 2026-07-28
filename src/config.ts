@@ -8,7 +8,7 @@ const migrationConfig: MigrationConfig = {
 export type APIConfig = {
     fileserverHits: number;
     port: number;
-    platform: string
+    platform: string,
 };
 type DBConfig = {
     url: string;
@@ -18,6 +18,8 @@ type Config = {
     api: APIConfig;
     db: DBConfig;
     jwtSecret: string;
+    polkaKey: string
+
 };
 
 export const config: Config = {
@@ -31,5 +33,6 @@ export const config: Config = {
         url: process.env["DB_URL"]!,
         migrationConfig: migrationConfig,
     },
-    jwtSecret: process.env["JWT_SECRET"]!
+    jwtSecret: process.env["JWT_SECRET"]!,
+    polkaKey: process.env["POLKA_KEY"]!
 };
